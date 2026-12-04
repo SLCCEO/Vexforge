@@ -14,7 +14,7 @@
         <aside class="home-sidebar">
           <div class="home-brand"><div class="home-brand-mark">V</div><div><strong>VEXFORGE</strong><small>BY VEXON STUDIOS</small></div></div>
           <nav class="home-nav"><button class="home-nav-item active">⌂ <span>Home</span></button><button class="home-nav-item" id="home-open-project">▤ <span>Open project</span></button></nav>
-          <div class="home-sidebar-bottom"><button class="home-nav-item" id="license-button">ⓘ <span>Ownership & license</span></button><p>VexForge<br>Version 0.4.0</p></div>
+          <div class="home-sidebar-bottom"><button class="home-nav-item" id="license-button">ⓘ <span>Ownership & license</span></button><p>VexForge<br>Version 0.4.1</p></div>
         </aside>
         <main class="home-main">
           <header class="home-topbar"><div><span class="eyebrow">YOUR CREATIVE WORKSPACE</span><h1>Make something worth watching.</h1></div><div class="update-actions"><button class="button primary" id="install-update" hidden>Restart to install</button><button class="button subtle" id="check-updates">Check for updates</button></div></header>
@@ -66,7 +66,7 @@
         </aside>
 
         <section class="center-column">
-          <div class="preview panel">
+          <div class="preview panel" id="preview-panel">
             <div class="preview-heading">
               <div><span class="eyebrow">MONITOR</span><h2>Preview</h2></div>
               <div class="preview-meta"><select class="aspect-select" id="project-aspect-ratio" aria-label="Project aspect ratio"><option value="16:9">16:9</option><option value="9:16">9:16</option></select><span id="preview-resolution">1920 × 1080</span><span class="meta-separator"></span><span>30 FPS</span></div>
@@ -82,8 +82,9 @@
             </div>
             <div class="transport">
               <div class="transport-left"><span class="timecode" id="current-time">00:00:00.000</span><span class="time-divider">/</span><span class="timecode muted" id="clip-duration">00:00:00.000</span></div>
-              <div class="transport-controls"><button class="transport-button" id="seek-start" title="Go to start">|◀</button><button class="play-button" id="play-pause" title="Play">▶</button><button class="transport-button" id="seek-end" title="Go to end">▶|</button></div>
-              <div class="transport-right"><span id="preview-label">No clip selected</span></div>
+              <div class="transport-controls"><button class="transport-button" id="seek-start" title="Go to start">|◀</button><button class="play-button" id="play-pause" title="Play timeline preview" aria-label="Play timeline preview">▶</button><button class="transport-button" id="seek-end" title="Go to end">▶|</button></div>
+              <div class="transport-right"><button class="transport-button fullscreen-button" id="fullscreen-preview" title="Enter fullscreen preview" aria-label="Enter fullscreen preview">⛶</button><span id="preview-label">No clip selected</span></div>
+              <input class="preview-scrubber" id="preview-scrubber" type="range" min="0" max="0.1" step="0.01" value="0" aria-label="Seek timeline preview" title="Scrub timeline preview">
             </div>
           </div>
 
@@ -115,7 +116,7 @@
           <div class="inspector-note"><span class="note-icon">i</span><p>Edits are non-destructive. Your source media stays untouched.</p></div>
         </aside>
       </main>
-      <footer class="app-footer"><span><span class="status-indicator"></span><span id="app-status">Ready</span></span><span>VEXFORGE <b>0.4.0</b></span></footer>
+      <footer class="app-footer"><span><span class="status-indicator"></span><span id="app-status">Ready</span></span><span>VEXFORGE <b>0.4.1</b></span></footer>
       </section>
     </div>
     <dialog id="license-dialog" class="license-dialog"><form method="dialog"><button class="dialog-close" aria-label="Close">×</button><span class="eyebrow">OWNERSHIP & SOFTWARE NOTICE</span><h2>VexForge</h2><p>Copyright © 2026 Vexon Studios. All rights reserved.</p><p>VexForge and its original application code, artwork, and branding are proprietary to Vexon Studios. The software is provided for personal and business creative use; redistribution, resale, sublicensing, or modification of the application or its branding requires written permission.</p><p>This edition does not use account activation. Third-party components remain subject to their own licenses. FFmpeg is not bundled and must be obtained separately.</p><p class="legal-review">Product ownership notice only; have the final terms reviewed before commercial distribution.</p><button class="button primary" value="close">Close</button></form></dialog>

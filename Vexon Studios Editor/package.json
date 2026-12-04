@@ -1,6 +1,6 @@
 {
   "name": "vexon-studios-video-editor",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Vexon Studios desktop video editor",
   "main": "main.cjs",
   "author": "Vexon Studios",

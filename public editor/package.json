@@ -1,6 +1,6 @@
 {
   "name": "vexforge-video-editor",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "VexForge video editor, developed by VexonStudio",
   "main": "main.cjs",
   "author": "VexonStudio",

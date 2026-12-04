@@ -36,6 +36,18 @@
     return clip.end - clip.start;
   }
 
+  function clipAtTime(clips, time) {
+    if (!Number.isFinite(time) || time < 0) return null;
+    return clips.find((clip) => time >= clip.timelineStart && time < clip.timelineStart + duration(clip)) || null;
+  }
+
+  function sequenceDuration(...tracks) {
+    return tracks.reduce((end, clips) => clips.reduce(
+      (trackEnd, clip) => Math.max(trackEnd, clip.timelineStart + duration(clip)),
+      end
+    ), 0);
+  }
+
   function reflowClips(clips) {
     let timelineStart = 0;
     return clips.map((clip) => {
@@ -156,9 +168,11 @@
     DEFAULT_CLIP_SETTINGS,
     FORMAT,
     VERSION,
+    clipAtTime,
     frameDimensions,
     normalizeProject,
     reorderClips,
-    reflowClips
+    reflowClips,
+    sequenceDuration
   };
 });

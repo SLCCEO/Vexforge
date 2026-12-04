@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { normalizeProject, reorderClips, VERSION } = require("../src/project-model.js");
+const { clipAtTime, normalizeProject, reorderClips, sequenceDuration, VERSION } = require("../src/project-model.js");
 
 const legacyProject = {
   format: "vexforge-project",
@@ -38,6 +38,19 @@ test("reorders visual clips and persists their new positions", () => {
     ["image-clip", 0],
     ["video-clip", 5]
   ]);
+});
+
+test("resolves preview clips at timeline boundaries and includes the longer audio track", () => {
+  const project = normalizeProject(legacyProject);
+  const audioClips = [
+    { id: "music", assetId: "music", start: 0, end: 12, timelineStart: 0 }
+  ];
+
+  assert.equal(clipAtTime(project.clips, 3.99).id, "video-clip");
+  assert.equal(clipAtTime(project.clips, 4).id, "image-clip");
+  assert.equal(clipAtTime(project.clips, 9), null);
+  assert.equal(clipAtTime(project.clips, -1), null);
+  assert.equal(sequenceDuration(project.clips, audioClips), 12);
 });
 
 test("round-trips aspect ratio, selected preview, and compositing controls", () => {

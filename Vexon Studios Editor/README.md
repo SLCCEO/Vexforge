@@ -25,8 +25,9 @@ Windows installers are not signed with an Authenticode code-signing certificate 
 - Create landscape (16:9) or portrait (9:16) projects, and drag clips to reorder their timeline positions.
 - Transform video and stills with position, size, rotation, and opacity controls; adjust blend mode, background color, and drop shadow.
 - Trim and split clips, reorder the sequence, and build a separate music track.
+- Preview the full timeline with synchronized music, scrub the sequence, and expand the monitor to fullscreen.
 - Select waveform or spectrum visualization for music, preview it during playback, and include it in video exports.
-- Save and reopen `.vexproj` projects, including projects saved by versions 0.1.1, 0.2.0, and 0.3.0.
+- Save and reopen `.vexproj` projects, including projects saved by versions 0.1.1, 0.2.0, 0.3.0, and 0.4.0.
 - Export the visual sequence as 1080p H.264/AAC MP4 with background music mixed in.
 
 FFmpeg is intentionally not bundled. Install FFmpeg separately and review its licensing terms.

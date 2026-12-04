@@ -25,6 +25,13 @@ let audioContext = null;
 let audioAnalyser = null;
 let audioSource = null;
 let visualizerFrame = null;
+let sequenceTimer = null;
+let sequencePlayhead = 0;
+let sequenceAnchorPlayhead = 0;
+let sequenceAnchorTime = 0;
+let isSequencePlaying = false;
+let activeVisualClipId = null;
+let activeAudioClipId = null;
 const visualClipMime = "application/x-vexforge-visual-clip";
 const audioClipMime = "application/x-vexforge-audio-clip";
 
@@ -163,7 +170,8 @@ function drawVisualizerPreview() {
 }
 
 function updateVisualizerVisibility() {
-  if (state.visualizer === "off" || !selectedAudioClip() || audioPreview.paused) {
+  const hasPreviewAudio = isSequencePlaying ? Boolean(activeAudioClipId) : Boolean(selectedAudioClip());
+  if (state.visualizer === "off" || !hasPreviewAudio || audioPreview.paused) {
     stopVisualizerPreview();
     return;
   }
@@ -195,7 +203,208 @@ function clipDuration(clip) {
 }
 
 function totalDuration() {
-  return state.clips.reduce((end, clip) => Math.max(end, clip.timelineStart + clipDuration(clip)), 0);
+  return ProjectModel.sequenceDuration(state.clips, state.audioClips);
+}
+
+function updateTransport(time = sequencePlayhead) {
+  const duration = totalDuration();
+  const currentTime = Math.min(duration, Math.max(0, time));
+  $("current-time").textContent = formatTime(currentTime);
+  $("clip-duration").textContent = formatTime(duration);
+  const scrubber = $("preview-scrubber");
+  scrubber.max = String(Math.max(duration, 0.1));
+  scrubber.value = String(currentTime);
+}
+
+function updatePlayButton() {
+  const button = $("play-pause");
+  button.textContent = isSequencePlaying ? "Ⅱ" : "▶";
+  button.title = isSequencePlaying ? "Pause timeline preview" : "Play timeline preview";
+  button.setAttribute("aria-label", button.title);
+}
+
+function stopSequencePlayback() {
+  if (sequenceTimer !== null) {
+    clearInterval(sequenceTimer);
+    sequenceTimer = null;
+  }
+  isSequencePlaying = false;
+  video.pause();
+  audioPreview.pause();
+  stopVisualizerPreview();
+  updatePlayButton();
+}
+
+function setPreviewPlaceholder(title, description) {
+  $("preview-placeholder").hidden = false;
+  $("preview-placeholder").querySelector("strong").textContent = title;
+  $("preview-placeholder").querySelector("span").textContent = description;
+}
+
+function sourceTimeAt(clip, timelineTime) {
+  return Math.min(clip.end - 0.01, Math.max(clip.start, clip.start + timelineTime - clip.timelineStart));
+}
+
+function syncVisualPreview(timelineTime, shouldPlay) {
+  const clip = ProjectModel.clipAtTime(state.clips, timelineTime);
+  if (!clip) {
+    activeVisualClipId = null;
+    video.pause();
+    video.classList.remove("visible");
+    imagePreview.classList.remove("visible");
+    previewCanvas.style.backgroundColor = "#050506";
+    setPreviewPlaceholder("Preview window", "No visual clip at this time");
+    $("preview-label").textContent = "No clip at this time";
+    return;
+  }
+
+  const asset = assetFor(clip);
+  if (!asset) return;
+  $("preview-placeholder").hidden = true;
+  $("preview-label").textContent = asset.name;
+  applyClipPreview(clip);
+
+  if (asset.type === "image") {
+    video.pause();
+    video.classList.remove("visible");
+    if (imagePreview.dataset.clipId !== clip.id) {
+      imagePreview.src = bridge.mediaUrl(asset.path);
+      imagePreview.dataset.clipId = clip.id;
+    }
+    imagePreview.classList.add("visible");
+    activeVisualClipId = clip.id;
+    return;
+  }
+
+  imagePreview.classList.remove("visible");
+  video.classList.add("visible");
+  if (activeVisualClipId !== clip.id) {
+    video.pause();
+    activeVisualClipId = clip.id;
+  }
+  const expectedTime = sourceTimeAt(clip, timelineTime);
+  if (video.dataset.clipId !== clip.id) {
+    video.dataset.clipId = clip.id;
+    video.onloadedmetadata = () => {
+      if (video.dataset.clipId !== clip.id) return;
+      video.currentTime = sourceTimeAt(clip, sequencePlayhead);
+      if (isSequencePlaying) {
+        video.play().catch((error) => {
+          stopSequencePlayback();
+          setStatus(`Video preview failed: ${error.message}`, true);
+        });
+      }
+    };
+    video.src = bridge.mediaUrl(asset.path);
+  } else if (video.readyState >= 1 && Math.abs(video.currentTime - expectedTime) > (shouldPlay ? 0.35 : 0.02)) {
+    video.currentTime = expectedTime;
+  }
+  if (!shouldPlay) video.pause();
+  else if (video.readyState >= 2 && video.paused) {
+    video.play().catch((error) => {
+      stopSequencePlayback();
+      setStatus(`Video preview failed: ${error.message}`, true);
+    });
+  }
+}
+
+function syncAudioPreview(timelineTime, shouldPlay) {
+  const clip = ProjectModel.clipAtTime(state.audioClips, timelineTime);
+  if (!clip) {
+    activeAudioClipId = null;
+    audioPreview.pause();
+    updateVisualizerVisibility();
+    return;
+  }
+
+  const asset = assetFor(clip);
+  if (!asset) return;
+  if (activeAudioClipId !== clip.id || audioPreview.dataset.clipId !== clip.id) {
+    audioPreview.pause();
+    activeAudioClipId = clip.id;
+    audioPreview.dataset.clipId = clip.id;
+    audioPreview.onloadedmetadata = () => {
+      if (audioPreview.dataset.clipId !== clip.id) return;
+      audioPreview.currentTime = sourceTimeAt(clip, sequencePlayhead);
+      if (isSequencePlaying) {
+        audioPreview.play().then(updateVisualizerVisibility).catch((error) => {
+          stopSequencePlayback();
+          setStatus(`Music preview failed: ${error.message}`, true);
+        });
+      }
+    };
+    audioPreview.src = bridge.mediaUrl(asset.path);
+  } else if (audioPreview.readyState >= 1) {
+    const expectedTime = sourceTimeAt(clip, timelineTime);
+    if (Math.abs(audioPreview.currentTime - expectedTime) > (shouldPlay ? 0.35 : 0.02)) {
+      audioPreview.currentTime = expectedTime;
+    }
+  }
+
+  if (!shouldPlay) audioPreview.pause();
+  else if (audioPreview.readyState >= 2 && audioPreview.paused) {
+    audioPreview.play().then(updateVisualizerVisibility).catch((error) => {
+      stopSequencePlayback();
+      setStatus(`Music preview failed: ${error.message}`, true);
+    });
+  }
+  if (activeVisualClipId === null) {
+    setPreviewPlaceholder("Music preview", asset.name);
+    $("preview-label").textContent = asset.name;
+  }
+  updateVisualizerVisibility();
+}
+
+function syncTimelinePreview(time, shouldPlay = isSequencePlaying) {
+  syncVisualPreview(time, shouldPlay);
+  syncAudioPreview(time, shouldPlay);
+  updateTransport(time);
+}
+
+function seekTimeline(time) {
+  const duration = totalDuration();
+  sequencePlayhead = Math.min(duration, Math.max(0, Number(time) || 0));
+  if (isSequencePlaying) {
+    sequenceAnchorTime = performance.now();
+    sequenceAnchorPlayhead = sequencePlayhead;
+  } else {
+    video.pause();
+    audioPreview.pause();
+  }
+  syncTimelinePreview(sequencePlayhead);
+}
+
+function advanceSequencePreview() {
+  const duration = totalDuration();
+  const time = sequenceAnchorPlayhead + (performance.now() - sequenceAnchorTime) / 1000;
+  if (time >= duration) {
+    sequencePlayhead = duration;
+    stopSequencePlayback();
+    syncTimelinePreview(duration, false);
+    return;
+  }
+  sequencePlayhead = time;
+  syncTimelinePreview(time, true);
+}
+
+function startSequencePlayback() {
+  const duration = totalDuration();
+  if (duration <= 0) {
+    setStatus("Add video, images, or music to preview the timeline.", true);
+    return;
+  }
+  if (sequencePlayhead >= duration) sequencePlayhead = 0;
+  isSequencePlaying = true;
+  sequenceAnchorTime = performance.now();
+  sequenceAnchorPlayhead = sequencePlayhead;
+  updatePlayButton();
+  syncTimelinePreview(sequencePlayhead, true);
+  sequenceTimer = window.setInterval(advanceSequencePreview, 30);
+}
+
+function toggleSequencePlayback() {
+  if (isSequencePlaying) stopSequencePlayback();
+  else startSequencePlayback();
 }
 
 function renderMedia() {
@@ -228,6 +437,7 @@ function renderMedia() {
 function renderTimeline() {
   $("timeline-count").textContent = `${state.clips.length} video/still · ${state.audioClips.length} music`;
   $("timeline-duration").textContent = `Sequence length ${formatShort(totalDuration())}`;
+  updateTransport();
   if (!state.clips.length) {
     lane.innerHTML = `<div class="track-empty">Double-click media or drag a video or still here</div>`;
   } else {
@@ -386,14 +596,21 @@ function render() {
 }
 
 function clearPreview() {
+  stopSequencePlayback();
+  activeVisualClipId = null;
+  activeAudioClipId = null;
+  sequencePlayhead = 0;
   video.pause();
   audioPreview.pause();
   stopVisualizerPreview();
   video.removeAttribute("src");
+  video.dataset.clipId = "";
   video.load();
   audioPreview.removeAttribute("src");
+  audioPreview.dataset.clipId = "";
   audioPreview.load();
   imagePreview.removeAttribute("src");
+  imagePreview.dataset.clipId = "";
   for (const media of [video, imagePreview]) {
     media.style.transform = "";
     media.style.opacity = "";
@@ -403,29 +620,37 @@ function clearPreview() {
   previewCanvas.style.backgroundColor = "#050506";
   video.classList.remove("visible");
   imagePreview.classList.remove("visible");
+  updateTransport();
 }
 
 function selectClip(id, autoplay = false) {
   const clip = state.clips.find((item) => item.id === id);
   const asset = clip && assetFor(clip);
   if (!clip || !asset) return;
+  stopSequencePlayback();
+  activeVisualClipId = clip.id;
+  activeAudioClipId = null;
+  sequencePlayhead = clip.timelineStart;
   state.selectedId = id;
   state.selectedAudioId = null;
   audioPreview.pause();
+  audioPreview.dataset.clipId = "";
+  imagePreview.dataset.clipId = "";
   imagePreview.classList.remove("visible");
   $("preview-placeholder").hidden = true;
   $("preview-label").textContent = asset.name;
-  $("clip-duration").textContent = formatTime(clipDuration(clip));
   if (asset.type === "image") {
     video.pause();
     video.removeAttribute("src");
+    video.dataset.clipId = "";
     video.load();
     video.classList.remove("visible");
     imagePreview.src = bridge.mediaUrl(asset.path);
+    imagePreview.dataset.clipId = clip.id;
     imagePreview.classList.add("visible");
     applyClipPreview(clip);
-    $("current-time").textContent = formatTime(0);
   } else {
+    video.dataset.clipId = clip.id;
     video.onloadedmetadata = () => {
       const active = selectedClip();
       if (!active || active.id !== clip.id) return;
@@ -443,17 +668,24 @@ function selectClip(id, autoplay = false) {
   renderTimeline();
   renderInspector();
   updateVisualizerVisibility();
+  updateTransport(sequencePlayhead);
   setStatus(`Selected ${asset.name}`);
+  if (autoplay) startSequencePlayback();
 }
 
 function selectAudioClip(id, autoplay = false) {
   const clip = state.audioClips.find((item) => item.id === id);
   const asset = clip && assetFor(clip);
   if (!clip || !asset) return;
+  stopSequencePlayback();
+  activeVisualClipId = null;
+  activeAudioClipId = null;
+  sequencePlayhead = clip.timelineStart;
   state.selectedId = null;
   state.selectedAudioId = id;
   video.pause();
   video.removeAttribute("src");
+  video.dataset.clipId = "";
   video.load();
   video.classList.remove("visible");
   imagePreview.classList.remove("visible");
@@ -468,7 +700,7 @@ function selectAudioClip(id, autoplay = false) {
   $("preview-placeholder").querySelector("strong").textContent = "Music preview";
   $("preview-placeholder").querySelector("span").textContent = "Press play to listen";
   $("preview-label").textContent = asset.name;
-  $("clip-duration").textContent = formatTime(clipDuration(clip));
+  audioPreview.dataset.clipId = clip.id;
   audioPreview.onloadedmetadata = () => {
     const active = selectedAudioClip();
     if (!active || active.id !== clip.id) return;
@@ -480,6 +712,8 @@ function selectAudioClip(id, autoplay = false) {
   renderInspector();
   updateVisualizerVisibility();
   setStatus(`Selected music: ${asset.name}`);
+  updateTransport(sequencePlayhead);
+  if (autoplay) startSequencePlayback();
 }
 
 function addToTimeline(assetId, targetIndex = null) {
@@ -576,12 +810,14 @@ function updateTrim() {
     renderInspector();
     return;
   }
+  stopSequencePlayback();
   clip.start = start;
   clip.end = end;
   if (!audioClip) state.clips = ProjectModel.reflowClips(state.clips);
+  sequencePlayhead = (audioClip ? state.audioClips : state.clips).find((item) => item.id === clip.id)?.timelineStart || 0;
   renderTimeline();
   renderInspector();
-  $("clip-duration").textContent = formatTime(clipDuration(clip));
+  syncTimelinePreview(sequencePlayhead, false);
   setStatus("Trim updated");
 }
 
@@ -593,7 +829,7 @@ function splitSelected() {
     return;
   }
   const asset = assetFor(clip);
-  let splitAt = audioClip ? audioPreview.currentTime : video.currentTime;
+  let splitAt = sourceTimeAt(clip, sequencePlayhead);
   if (asset.type === "image" || splitAt <= clip.start + 0.05 || splitAt >= clip.end - 0.05) {
     splitAt = clip.start + clipDuration(clip) / 2;
   }
@@ -625,9 +861,13 @@ function moveSelected(direction) {
   const index = clips.findIndex((clip) => clip.id === selectedId);
   const next = index + direction;
   if (index < 0 || next < 0 || next >= clips.length) return;
+  stopSequencePlayback();
   if (audioClip) state.audioClips = ProjectModel.reorderClips(clips, selectedId, next);
   else state.clips = ProjectModel.reorderClips(clips, selectedId, next);
+  const updatedSelection = (audioClip ? state.audioClips : state.clips).find((clip) => clip.id === selectedId);
+  sequencePlayhead = updatedSelection?.timelineStart || 0;
   render();
+  syncTimelinePreview(sequencePlayhead, false);
   setStatus("Timeline order updated");
 }
 
@@ -637,6 +877,7 @@ function removeSelectedClip() {
   const selectedId = audioClip ? state.selectedAudioId : state.selectedId;
   const index = clips.findIndex((clip) => clip.id === selectedId);
   if (index < 0) return;
+  stopSequencePlayback();
   clips.splice(index, 1);
   if (audioClip) state.audioClips = ProjectModel.reflowClips(state.audioClips);
   else state.clips = ProjectModel.reflowClips(state.clips);
@@ -676,8 +917,7 @@ function showEditor() {
 }
 
 function showHome() {
-  video.pause();
-  audioPreview.pause();
+  stopSequencePlayback();
   $("editor-screen").hidden = true;
   $("home-screen").hidden = false;
   renderRecentProjects();
@@ -880,9 +1120,12 @@ lane.addEventListener("drop", (event) => {
   event.preventDefault();
   const clipId = event.dataTransfer.getData(visualClipMime);
   if (clipId) {
+    stopSequencePlayback();
     const targetIndex = timelineDropIndex(lane, event, ".timeline-clip", clipId);
     state.clips = ProjectModel.reorderClips(state.clips, clipId, targetIndex);
+    sequencePlayhead = state.clips.find((clip) => clip.id === state.selectedId)?.timelineStart || 0;
     render();
+    syncTimelinePreview(sequencePlayhead, false);
     setStatus("Video timeline position updated");
     return;
   }
@@ -900,9 +1143,12 @@ audioLane.addEventListener("drop", (event) => {
   event.preventDefault();
   const clipId = event.dataTransfer.getData(audioClipMime);
   if (clipId) {
+    stopSequencePlayback();
     const targetIndex = timelineDropIndex(audioLane, event, ".audio-clip", clipId);
     state.audioClips = ProjectModel.reorderClips(state.audioClips, clipId, targetIndex);
+    sequencePlayhead = state.audioClips.find((clip) => clip.id === state.selectedAudioId)?.timelineStart || 0;
     render();
+    syncTimelinePreview(sequencePlayhead, false);
     setStatus("Music timeline position updated");
     return;
   }
@@ -916,52 +1162,42 @@ $("split-clip").addEventListener("click", splitSelected);
 $("move-left").addEventListener("click", () => moveSelected(-1));
 $("move-right").addEventListener("click", () => moveSelected(1));
 $("remove-clip").addEventListener("click", removeSelectedClip);
-$("play-pause").addEventListener("click", () => {
-  const audioClip = selectedAudioClip();
-  if (audioClip) {
-    if (audioPreview.paused) audioPreview.play().catch((error) => setStatus(error.message, true));
-    else audioPreview.pause();
-    return;
+$("play-pause").addEventListener("click", toggleSequencePlayback);
+$("seek-start").addEventListener("click", () => seekTimeline(0));
+$("seek-end").addEventListener("click", () => seekTimeline(Math.max(0, totalDuration() - 0.01)));
+$("preview-scrubber").addEventListener("input", (event) => seekTimeline(Number(event.target.value)));
+$("fullscreen-preview").addEventListener("click", async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await $("preview-panel").requestFullscreen();
+  } catch (error) {
+    setStatus(`Unable to open fullscreen preview: ${error.message}`, true);
   }
-  const clip = selectedClip();
-  const asset = clip && assetFor(clip);
-  if (!clip || asset?.type === "image") {
-    setStatus(asset?.type === "image" ? "Still images remain on screen for their set duration." : "Select a timeline clip to preview.", true);
-    return;
-  }
-  if (video.paused) video.play().catch((error) => setStatus(error.message, true));
-  else video.pause();
 });
-$("seek-start").addEventListener("click", () => {
-  const clip = selectedAudioClip() || selectedClip();
-  if (!clip) return;
-  if (selectedAudioClip()) audioPreview.currentTime = clip.start;
-  else if (assetFor(clip)?.type === "video") video.currentTime = clip.start;
-});
-$("seek-end").addEventListener("click", () => {
-  const clip = selectedAudioClip() || selectedClip();
-  if (!clip) return;
-  if (selectedAudioClip()) audioPreview.currentTime = Math.max(clip.start, clip.end - 0.05);
-  else if (assetFor(clip)?.type === "video") video.currentTime = Math.max(clip.start, clip.end - 0.05);
+document.addEventListener("fullscreenchange", () => {
+  const isFullscreen = document.fullscreenElement === $("preview-panel");
+  $("fullscreen-preview").textContent = isFullscreen ? "⤢" : "⛶";
+  $("fullscreen-preview").title = isFullscreen ? "Exit fullscreen preview" : "Enter fullscreen preview";
 });
 video.addEventListener("timeupdate", () => {
-  const clip = selectedClip();
-  if (!clip) return;
-  $("current-time").textContent = formatTime(video.currentTime);
-  if (video.currentTime >= clip.end) video.pause();
+  if (isSequencePlaying || activeVisualClipId === null) return;
+  const clip = state.clips.find((item) => item.id === activeVisualClipId);
+  if (!clip || assetFor(clip)?.type !== "video") return;
+  sequencePlayhead = clip.timelineStart + video.currentTime - clip.start;
+  updateTransport();
 });
 audioPreview.addEventListener("timeupdate", () => {
+  if (isSequencePlaying || !selectedAudioClip()) return;
   const clip = selectedAudioClip();
-  if (!clip) return;
-  $("current-time").textContent = formatTime(audioPreview.currentTime);
-  if (audioPreview.currentTime >= clip.end) audioPreview.pause();
+  sequencePlayhead = clip.timelineStart + audioPreview.currentTime - clip.start;
+  updateTransport();
 });
-video.addEventListener("play", () => { $("play-pause").textContent = "Ⅱ"; });
-video.addEventListener("pause", () => { $("play-pause").textContent = "▶"; });
-audioPreview.addEventListener("play", () => { $("play-pause").textContent = "Ⅱ"; });
+video.addEventListener("play", updatePlayButton);
+video.addEventListener("pause", updatePlayButton);
+audioPreview.addEventListener("play", updatePlayButton);
 audioPreview.addEventListener("play", updateVisualizerVisibility);
 audioPreview.addEventListener("pause", () => {
-  $("play-pause").textContent = "▶";
+  updatePlayButton();
   stopVisualizerPreview();
 });
 video.addEventListener("error", () => {
