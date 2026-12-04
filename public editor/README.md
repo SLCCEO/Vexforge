@@ -15,7 +15,9 @@ If FFmpeg is installed outside `PATH`, set `FFMPEG_PATH` and `FFPROBE_PATH` to t
 - `npm run package` builds the custom-branded Windows NSIS installer in `dist`.
 - `npm run release` (from either edition) builds and publishes both editions together to one versioned GitHub Release. It requires `GH_TOKEN` or `GITHUB_TOKEN` with release permissions; do not commit the token.
 
-The auto-updater reads the `vexforge` update channel from the public `SLCCEO/Vexforge` GitHub Releases feed. It downloads updates in the background and asks before restarting to install. Both editions must be published together because each release contains both update manifests. The repository must contain published releases and Windows builds must be signed for verified production updates. The current source repository has no releases yet; until those prerequisites are met, update checks can report that no feed is available.
+The auto-updater reads the `vexforge` update channel from the public `SLCCEO/Vexforge` GitHub Releases feed. It downloads updates in the background and asks before restarting to install. Both editions must be published together because each release contains both update manifests.
+
+Windows installers are not signed with an Authenticode code-signing certificate from a trusted certificate authority; we omit the certificate to help keep costs down. Windows may show an unknown-publisher or SmartScreen warning. The updater checks downloaded files against the SHA-512 hashes in the release manifests, but this does not verify a trusted publisher identity. Download installers and updates only from the official [Vexforge releases](https://github.com/SLCCEO/Vexforge/releases).
 
 ## Editor
 
