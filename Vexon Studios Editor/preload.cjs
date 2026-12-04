@@ -17,7 +17,7 @@ contextBridge.exposeInMainWorld("editor", {
   saveProject: (project) => ipcRenderer.invoke("project:save", project),
   openProject: () => ipcRenderer.invoke("project:open"),
   openProjectPath: (filePath) => ipcRenderer.invoke("project:open-path", filePath),
-  exportVideo: (clips, audioClips, visualizer) => ipcRenderer.invoke("video:export", { clips, audioClips, visualizer }),
+  exportVideo: (clips, audioClips, visualizer, aspectRatio) => ipcRenderer.invoke("video:export", { clips, audioClips, visualizer, aspectRatio }),
   checkForUpdates: () => ipcRenderer.invoke("updates:check"),
   installUpdate: () => ipcRenderer.invoke("updates:install"),
   getUpdateState: () => ipcRenderer.invoke("updates:get-state"),

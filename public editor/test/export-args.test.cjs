@@ -65,6 +65,44 @@ test("applies still-image size while preserving the 1080p frame", () => {
   );
 });
 
+test("exports portrait clips with transforms and compositing controls", () => {
+  const args = buildExportArgs(
+    [{
+      type: "image",
+      path: "portrait.png",
+      start: 0,
+      end: 5,
+      x: 10,
+      y: -5,
+      scale: 150,
+      rotation: 90,
+      opacity: 50,
+      blendMode: "screen",
+      backgroundEnabled: true,
+      backgroundColor: "#112233",
+      shadowEnabled: true,
+      shadowColor: "#445566",
+      shadowBlur: 4,
+      shadowX: 5,
+      shadowY: 7
+    }],
+    [false],
+    "portrait.mp4",
+    [],
+    "off",
+    "9:16"
+  );
+  const graph = args[args.indexOf("-filter_complex") + 1];
+
+  assert.match(graph, /scale=1080:1920:force_original_aspect_ratio=decrease/);
+  assert.match(graph, /colorchannelmixer=aa=0\.50,rotate=1\.57080/);
+  assert.match(graph, /color=c=0x112233:s=1080x1920/);
+  assert.match(graph, /overlay=x=\(W-w\)\/2\+108:y=\(H-h\)\/2-96/);
+  assert.match(graph, /lutrgb=r=68:g=85:b=102,gblur=sigma=4/);
+  assert.match(graph, /blend=all_mode=screen/);
+  assert.match(graph, /crop=1080:1920/);
+});
+
 test("adds audio-reactive waveform and spectrum overlays from music", () => {
   const audioClips = [{ path: "music.mp3", start: 0, end: 5, timelineStart: 0 }];
   const makeGraph = (visualizer) => {

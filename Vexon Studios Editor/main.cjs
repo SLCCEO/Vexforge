@@ -98,7 +98,7 @@ ipcMain.handle("project:open-path", async (_event, filePath) => {
   return readProject(filePath);
 });
 
-ipcMain.handle("video:export", async (_event, { clips, audioClips = [], visualizer = "off" }) => {
+ipcMain.handle("video:export", async (_event, { clips, audioClips = [], visualizer = "off", aspectRatio = "16:9" }) => {
   if (!Array.isArray(clips) || clips.length === 0) {
     throw new Error("Add at least one video or image clip to the timeline before exporting.");
   }
@@ -131,7 +131,7 @@ ipcMain.handle("video:export", async (_event, { clips, audioClips = [], visualiz
       throw new Error(`${clip.name || "A music clip"} does not contain an audio stream.`);
     }
   }
-  const args = buildExportArgs(clips, audioStreams, result.filePath, audioClips, visualizer);
+  const args = buildExportArgs(clips, audioStreams, result.filePath, audioClips, visualizer, aspectRatio);
   await run(ffmpegPath, args);
   return result.filePath;
 });

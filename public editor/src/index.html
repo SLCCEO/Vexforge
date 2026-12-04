@@ -14,12 +14,12 @@
         <aside class="home-sidebar">
           <div class="home-brand"><div class="home-brand-mark">V</div><div><strong>VEXFORGE</strong><small>BY VEXON STUDIOS</small></div></div>
           <nav class="home-nav"><button class="home-nav-item active">⌂ <span>Home</span></button><button class="home-nav-item" id="home-open-project">▤ <span>Open project</span></button></nav>
-          <div class="home-sidebar-bottom"><button class="home-nav-item" id="license-button">ⓘ <span>Ownership & license</span></button><p>VexForge<br>Version 0.3.0</p></div>
+          <div class="home-sidebar-bottom"><button class="home-nav-item" id="license-button">ⓘ <span>Ownership & license</span></button><p>VexForge<br>Version 0.4.0</p></div>
         </aside>
         <main class="home-main">
           <header class="home-topbar"><div><span class="eyebrow">YOUR CREATIVE WORKSPACE</span><h1>Make something worth watching.</h1></div><div class="update-actions"><button class="button primary" id="install-update" hidden>Restart to install</button><button class="button subtle" id="check-updates">Check for updates</button></div></header>
           <section class="home-hero">
-            <div class="hero-copy"><span class="eyebrow">VEXFORGE VIDEO EDITOR</span><h2>Every great edit<br>starts somewhere.</h2><p>Bring your footage, stills, and music together in one focused workspace.</p><div class="hero-actions"><button class="button primary" id="create-project">＋ Create a project</button><button class="button subtle" id="home-import-media">Import media</button></div></div>
+            <div class="hero-copy"><span class="eyebrow">VEXFORGE VIDEO EDITOR</span><h2>Every great edit<br>starts somewhere.</h2><p>Bring your footage, stills, and music together in one focused workspace.</p><div class="hero-actions"><select class="aspect-select" id="home-aspect-ratio" aria-label="New project aspect ratio"><option value="16:9">16:9 Landscape</option><option value="9:16">9:16 Portrait</option></select><button class="button primary" id="create-project">＋ Create a project</button><button class="button subtle" id="home-import-media">Import media</button></div></div>
             <div class="hero-art" aria-hidden="true"><div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div><div class="hero-play">▶</div><div class="hero-card card-one">VIDEO</div><div class="hero-card card-two">STILLS</div><div class="hero-card card-three">SOUND</div></div>
           </section>
           <div class="home-section-heading"><div><span class="eyebrow">GET STARTED</span><h2>Your toolkit</h2></div></div>
@@ -69,14 +69,16 @@
           <div class="preview panel">
             <div class="preview-heading">
               <div><span class="eyebrow">MONITOR</span><h2>Preview</h2></div>
-              <div class="preview-meta"><span id="preview-resolution">1920 × 1080</span><span class="meta-separator"></span><span>30 FPS</span></div>
+              <div class="preview-meta"><select class="aspect-select" id="project-aspect-ratio" aria-label="Project aspect ratio"><option value="16:9">16:9</option><option value="9:16">9:16</option></select><span id="preview-resolution">1920 × 1080</span><span class="meta-separator"></span><span>30 FPS</span></div>
             </div>
             <div class="preview-stage" id="preview-stage">
-              <video id="preview-video" playsinline></video>
-              <img id="preview-image" alt="Selected still image preview">
-              <canvas id="music-visualizer" class="music-visualizer" width="960" height="180" aria-label="Music visualizer preview" hidden></canvas>
-              <audio id="preview-audio"></audio>
-              <div id="preview-placeholder" class="preview-placeholder"><div class="play-emblem">▶</div><strong>Preview window</strong><span>Select a clip to view it here</span></div>
+              <div class="preview-canvas" id="preview-canvas">
+                <video id="preview-video" playsinline></video>
+                <img id="preview-image" alt="Selected still image preview">
+                <canvas id="music-visualizer" class="music-visualizer" width="960" height="180" aria-label="Music visualizer preview" hidden></canvas>
+                <audio id="preview-audio"></audio>
+                <div id="preview-placeholder" class="preview-placeholder"><div class="play-emblem">▶</div><strong>Preview window</strong><span>Select a clip to view it here</span></div>
+              </div>
             </div>
             <div class="transport">
               <div class="transport-left"><span class="timecode" id="current-time">00:00:00.000</span><span class="time-divider">/</span><span class="timecode muted" id="clip-duration">00:00:00.000</span></div>
@@ -101,7 +103,7 @@
               <div class="track-lane" id="timeline-lane"><div class="track-empty">Double-click media or drag a clip here to add it</div></div>
             </div>
             <div class="track-row audio-row"><div class="track-label"><span class="track-icon">♫</span><span>MUSIC</span></div><div class="track-lane audio-lane" id="audio-timeline-lane"><div class="track-empty">Add music here or double-click an audio file</div></div></div>
-            <div class="timeline-footer"><span><span class="keycap">SPACE</span> Play / pause</span><span id="timeline-duration">Sequence length 00:00</span></div>
+            <div class="timeline-footer"><span>Drag clips to reorder · <span class="keycap">SPACE</span> Play / pause</span><span id="timeline-duration">Sequence length 00:00</span></div>
           </section>
         </section>
 
@@ -113,10 +115,11 @@
           <div class="inspector-note"><span class="note-icon">i</span><p>Edits are non-destructive. Your source media stays untouched.</p></div>
         </aside>
       </main>
-      <footer class="app-footer"><span><span class="status-indicator"></span><span id="app-status">Ready</span></span><span>VEXFORGE <b>0.3.0</b></span></footer>
+      <footer class="app-footer"><span><span class="status-indicator"></span><span id="app-status">Ready</span></span><span>VEXFORGE <b>0.4.0</b></span></footer>
       </section>
     </div>
     <dialog id="license-dialog" class="license-dialog"><form method="dialog"><button class="dialog-close" aria-label="Close">×</button><span class="eyebrow">OWNERSHIP & SOFTWARE NOTICE</span><h2>VexForge</h2><p>Copyright © 2026 Vexon Studios. All rights reserved.</p><p>VexForge and its original application code, artwork, and branding are proprietary to Vexon Studios. The software is provided for personal and business creative use; redistribution, resale, sublicensing, or modification of the application or its branding requires written permission.</p><p>This edition does not use account activation. Third-party components remain subject to their own licenses. FFmpeg is not bundled and must be obtained separately.</p><p class="legal-review">Product ownership notice only; have the final terms reviewed before commercial distribution.</p><button class="button primary" value="close">Close</button></form></dialog>
+    <script src="./project-model.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>

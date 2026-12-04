@@ -6,11 +6,14 @@ const state = {
   selectedId: null,
   selectedAudioId: null,
   visualizer: "off",
-  projectName: "Untitled Project"
+  projectName: "Untitled Project",
+  aspectRatio: "16:9"
 };
 const $ = (id) => document.getElementById(id);
 const video = $("preview-video");
 const imagePreview = $("preview-image");
+const previewStage = $("preview-stage");
+const previewCanvas = $("preview-canvas");
 const audioPreview = $("preview-audio");
 const musicVisualizer = $("music-visualizer");
 const visualizerContext = musicVisualizer.getContext("2d");
@@ -22,6 +25,8 @@ let audioContext = null;
 let audioAnalyser = null;
 let audioSource = null;
 let visualizerFrame = null;
+const visualClipMime = "application/x-vexforge-visual-clip";
+const audioClipMime = "application/x-vexforge-audio-clip";
 
 function setStatus(message, error = false) {
   $("app-status").textContent = message;
@@ -63,9 +68,48 @@ function imageScale(clip) {
   return Number.isFinite(clip.scale) ? clip.scale : 100;
 }
 
-function updateImagePreviewScale(clip = selectedClip()) {
+function updateProjectAspectRatio() {
+  const { width, height } = ProjectModel.frameDimensions(state.aspectRatio);
+  const styles = getComputedStyle(previewStage);
+  const availableWidth = previewStage.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
+  const availableHeight = previewStage.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom);
+  if (availableWidth > 0 && availableHeight > 0) {
+    const canvasWidth = Math.min(availableWidth, availableHeight * width / height);
+    previewCanvas.style.width = `${canvasWidth}px`;
+    previewCanvas.style.height = `${canvasWidth * height / width}px`;
+  }
+  previewCanvas.style.aspectRatio = `${width} / ${height}`;
+  $("preview-resolution").textContent = `${width} × ${height}`;
+  $("project-aspect-ratio").value = state.aspectRatio;
+  $("home-aspect-ratio").value = state.aspectRatio;
+}
+
+function applyClipPreview(clip) {
   const asset = clip && assetFor(clip);
-  imagePreview.style.transform = asset?.type === "image" ? `scale(${imageScale(clip) / 100})` : "";
+  if (!asset || asset.type === "audio") return;
+  const media = asset.type === "image" ? imagePreview : video;
+  const x = Number.isFinite(clip.x) ? clip.x : 0;
+  const y = Number.isFinite(clip.y) ? clip.y : 0;
+  const scale = Number.isFinite(clip.scale) ? clip.scale : 100;
+  const rotation = Number.isFinite(clip.rotation) ? clip.rotation : 0;
+  const opacity = Number.isFinite(clip.opacity) ? clip.opacity : 100;
+  media.style.transform = `translate(${x}%, ${y}%) scale(${scale / 100}) rotate(${rotation}deg)`;
+  media.style.opacity = `${opacity / 100}`;
+  media.style.mixBlendMode = clip.blendMode || "normal";
+  media.style.filter = clip.shadowEnabled
+    ? `drop-shadow(${clip.shadowX}px ${clip.shadowY}px ${clip.shadowBlur}px ${clip.shadowColor})`
+    : "";
+  previewCanvas.style.backgroundColor = clip.backgroundEnabled ? clip.backgroundColor : "#050506";
+}
+
+function timelineDropIndex(track, event, selector, draggedId) {
+  const blocks = [...track.querySelectorAll(selector)].filter((block) => block.dataset.clipId !== draggedId);
+  const target = blocks.findIndex((block) => event.clientX < block.getBoundingClientRect().left + block.getBoundingClientRect().width / 2);
+  return target < 0 ? blocks.length : target;
+}
+
+function updateImagePreviewScale(clip = selectedClip()) {
+  if (clip && assetFor(clip)?.type === "image") applyClipPreview(clip);
 }
 
 function stopVisualizerPreview() {
@@ -151,7 +195,7 @@ function clipDuration(clip) {
 }
 
 function totalDuration() {
-  return state.clips.reduce((total, clip) => total + clipDuration(clip), 0);
+  return state.clips.reduce((end, clip) => Math.max(end, clip.timelineStart + clipDuration(clip)), 0);
 }
 
 function renderMedia() {
@@ -193,10 +237,16 @@ function renderTimeline() {
       const block = document.createElement("div");
       block.className = `timeline-clip${asset?.type === "image" ? " image-clip" : ""}${clip.id === state.selectedId ? " selected" : ""}`;
       block.style.width = `${Math.max(100, Math.min(280, 62 + clipDuration(clip) * 8))}px`;
+      block.draggable = true;
+      block.dataset.clipId = clip.id;
       block.innerHTML = `<div class="clip-art"></div><span class="clip-duration"></span><span class="clip-name"></span>`;
       block.querySelector(".clip-duration").textContent = formatTime(clipDuration(clip));
       block.querySelector(".clip-name").textContent = asset?.name || "Missing media";
       block.addEventListener("click", () => selectClip(clip.id));
+      block.addEventListener("dragstart", (event) => {
+        event.dataTransfer.setData(visualClipMime, clip.id);
+        event.dataTransfer.effectAllowed = "move";
+      });
       lane.append(block);
     }
   }
@@ -210,11 +260,17 @@ function renderTimeline() {
       const block = document.createElement("div");
       block.className = `audio-clip${clip.id === state.selectedAudioId ? " selected" : ""}`;
       block.style.width = `${Math.max(100, Math.min(280, 62 + clipDuration(clip) * 8))}px`;
+      block.draggable = true;
+      block.dataset.clipId = clip.id;
       block.innerHTML = `<span class="clip-duration"></span><span class="clip-name"></span>`;
       block.querySelector(".clip-duration").textContent = formatTime(clipDuration(clip));
       block.querySelector(".clip-name").textContent = asset?.name || "Missing music";
       block.title = `Starts at ${formatTime(clip.timelineStart)}`;
       block.addEventListener("click", () => selectAudioClip(clip.id));
+      block.addEventListener("dragstart", (event) => {
+        event.dataTransfer.setData(audioClipMime, clip.id);
+        event.dataTransfer.effectAllowed = "move";
+      });
       audioLane.append(block);
     }
   }
@@ -232,13 +288,24 @@ function renderInspector() {
   const detail = isAudio
     ? `${formatTime(clipDuration(clip))} music · starts at ${formatTime(clip.timelineStart)}`
     : asset.type === "image" ? "Still image · adjustable duration" : `${formatTime(clipDuration(clip))} on timeline`;
-  const imageControls = !isAudio && asset.type === "image"
-    ? `<label class="field-label" for="image-scale">IMAGE SIZE</label><div class="range-control"><input id="image-scale" type="range" min="25" max="200" step="5"><output id="image-scale-value"></output></div><p class="range-help">Adjust the still image size in the frame.</p>`
+  const visualControls = !isAudio
+    ? `<section class="inspector-section"><h4>Transform</h4>
+        <div class="number-grid"><label>Position X<input class="time-input" id="transform-x" type="number" min="-50" max="50" step="1"></label><label>Position Y<input class="time-input" id="transform-y" type="number" min="-50" max="50" step="1"></label></div>
+        <label class="field-label" for="transform-scale">SIZE</label><div class="range-control"><input id="transform-scale" type="range" min="25" max="200" step="1"><output id="transform-scale-value"></output></div>
+        <div class="number-grid"><label>Rotation<input class="time-input" id="transform-rotation" type="number" min="-180" max="180" step="1"></label><label>Opacity<input class="time-input" id="transform-opacity" type="number" min="0" max="100" step="1"></label></div>
+      </section>
+      <section class="inspector-section"><h4>Compositing</h4>
+        <label class="field-label" for="blend-mode">BLEND MODE</label><select class="time-input" id="blend-mode"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="overlay">Overlay</option></select>
+        <label class="toggle-control"><input id="background-enabled" type="checkbox"> Use background color</label><input class="color-input" id="background-color" type="color" aria-label="Clip background color">
+        <label class="toggle-control"><input id="shadow-enabled" type="checkbox"> Drop shadow</label>
+        <div class="number-grid"><label>Blur<input class="time-input" id="shadow-blur" type="number" min="0" max="50" step="1"></label><label>Shadow color<input class="color-input" id="shadow-color" type="color" aria-label="Shadow color"></label></div>
+        <div class="number-grid"><label>Offset X<input class="time-input" id="shadow-x" type="number" min="-100" max="100" step="1"></label><label>Offset Y<input class="time-input" id="shadow-y" type="number" min="-100" max="100" step="1"></label></div>
+      </section>`
     : "";
   const visualizerControls = isAudio
     ? `<label class="field-label" for="music-visualizer">MUSIC VISUALIZER</label><select class="time-input" id="music-visualizer"><option value="off">Off</option><option value="waveform">Waveform</option><option value="spectrum">Spectrum</option></select><p class="range-help">The audio-reactive visualizer is included in video exports. Play music to preview it.</p>`
     : "";
-  inspector.innerHTML = `<div class="inspector-form"><h3 class="inspector-title"></h3><div class="inspector-subtitle"></div><label class="field-label" for="clip-in">IN POINT · SECONDS</label><input class="time-input" id="clip-in" type="number" min="0" step="0.1"><label class="field-label" for="clip-out">OUT POINT · SECONDS</label><input class="time-input" id="clip-out" type="number" min="0.1" step="0.1"><p class="range-help">Source duration: <span id="source-duration"></span><br>Adjust the in and out points to trim this clip.</p>${imageControls}${visualizerControls}</div>`;
+  inspector.innerHTML = `<div class="inspector-form"><h3 class="inspector-title"></h3><div class="inspector-subtitle"></div><label class="field-label" for="clip-in">IN POINT · SECONDS</label><input class="time-input" id="clip-in" type="number" min="0" step="0.1"><label class="field-label" for="clip-out">OUT POINT · SECONDS</label><input class="time-input" id="clip-out" type="number" min="0.1" step="0.1"><p class="range-help">Source duration: <span id="source-duration"></span><br>Adjust the in and out points to trim this clip.</p>${visualControls}${visualizerControls}</div>`;
   inspector.querySelector(".inspector-title").textContent = asset.name;
   inspector.querySelector(".inspector-subtitle").textContent = detail;
   $("clip-in").value = clip.start.toFixed(2);
@@ -247,14 +314,58 @@ function renderInspector() {
   $("source-duration").textContent = asset.type === "image" ? "Still image (duration can be extended)" : formatTime(asset.duration);
   $("clip-in").addEventListener("change", updateTrim);
   $("clip-out").addEventListener("change", updateTrim);
-  const scaleControl = $("image-scale");
-  if (scaleControl) {
+  if (!isAudio) {
+    const numberControls = [
+      ["transform-x", "x", -50, 50],
+      ["transform-y", "y", -50, 50],
+      ["transform-rotation", "rotation", -180, 180],
+      ["transform-opacity", "opacity", 0, 100],
+      ["shadow-blur", "shadowBlur", 0, 50],
+      ["shadow-x", "shadowX", -100, 100],
+      ["shadow-y", "shadowY", -100, 100]
+    ];
+    for (const [id, key, min, max] of numberControls) {
+      const control = $(id);
+      control.value = clip[key];
+      control.addEventListener("input", () => {
+        const value = Number(control.value);
+        if (!Number.isFinite(value) || value < min || value > max) return;
+        clip[key] = value;
+        applyClipPreview(clip);
+      });
+    }
+    const scaleControl = $("transform-scale");
     scaleControl.value = imageScale(clip);
-    $("image-scale-value").textContent = `${imageScale(clip)}%`;
+    $("transform-scale-value").textContent = `${imageScale(clip)}%`;
     scaleControl.addEventListener("input", () => {
       clip.scale = Number(scaleControl.value);
-      $("image-scale-value").textContent = `${clip.scale}%`;
-      updateImagePreviewScale(clip);
+      $("transform-scale-value").textContent = `${clip.scale}%`;
+      applyClipPreview(clip);
+    });
+    $("blend-mode").value = clip.blendMode;
+    $("blend-mode").addEventListener("change", () => {
+      clip.blendMode = $("blend-mode").value;
+      applyClipPreview(clip);
+    });
+    $("background-enabled").checked = clip.backgroundEnabled;
+    $("background-color").value = clip.backgroundColor;
+    $("background-enabled").addEventListener("change", () => {
+      clip.backgroundEnabled = $("background-enabled").checked;
+      applyClipPreview(clip);
+    });
+    $("background-color").addEventListener("input", () => {
+      clip.backgroundColor = $("background-color").value;
+      applyClipPreview(clip);
+    });
+    $("shadow-enabled").checked = clip.shadowEnabled;
+    $("shadow-color").value = clip.shadowColor;
+    $("shadow-enabled").addEventListener("change", () => {
+      clip.shadowEnabled = $("shadow-enabled").checked;
+      applyClipPreview(clip);
+    });
+    $("shadow-color").addEventListener("input", () => {
+      clip.shadowColor = $("shadow-color").value;
+      applyClipPreview(clip);
     });
   }
   const visualizerControl = $("music-visualizer");
@@ -283,7 +394,13 @@ function clearPreview() {
   audioPreview.removeAttribute("src");
   audioPreview.load();
   imagePreview.removeAttribute("src");
-  imagePreview.style.transform = "";
+  for (const media of [video, imagePreview]) {
+    media.style.transform = "";
+    media.style.opacity = "";
+    media.style.mixBlendMode = "";
+    media.style.filter = "";
+  }
+  previewCanvas.style.backgroundColor = "#050506";
   video.classList.remove("visible");
   imagePreview.classList.remove("visible");
 }
@@ -306,7 +423,7 @@ function selectClip(id, autoplay = false) {
     video.classList.remove("visible");
     imagePreview.src = bridge.mediaUrl(asset.path);
     imagePreview.classList.add("visible");
-    updateImagePreviewScale(clip);
+    applyClipPreview(clip);
     $("current-time").textContent = formatTime(0);
   } else {
     video.onloadedmetadata = () => {
@@ -321,6 +438,7 @@ function selectClip(id, autoplay = false) {
       video.currentTime = clip.start;
       if (autoplay) video.play().catch(() => setStatus("Could not start preview.", true));
     }
+    applyClipPreview(clip);
   }
   renderTimeline();
   renderInspector();
@@ -339,6 +457,13 @@ function selectAudioClip(id, autoplay = false) {
   video.load();
   video.classList.remove("visible");
   imagePreview.classList.remove("visible");
+  for (const media of [video, imagePreview]) {
+    media.style.transform = "";
+    media.style.opacity = "";
+    media.style.mixBlendMode = "";
+    media.style.filter = "";
+  }
+  previewCanvas.style.backgroundColor = "#050506";
   $("preview-placeholder").hidden = false;
   $("preview-placeholder").querySelector("strong").textContent = "Music preview";
   $("preview-placeholder").querySelector("span").textContent = "Press play to listen";
@@ -357,28 +482,29 @@ function selectAudioClip(id, autoplay = false) {
   setStatus(`Selected music: ${asset.name}`);
 }
 
-function addToTimeline(assetId) {
+function addToTimeline(assetId, targetIndex = null) {
   const asset = state.assets.find((item) => item.id === assetId);
   if (!asset) return;
   if (asset.type === "audio") {
-    const timelineStart = state.audioClips.reduce(
-      (end, clip) => Math.max(end, clip.timelineStart + clipDuration(clip)),
-      0
-    );
-    const clip = { id: crypto.randomUUID(), assetId, start: 0, end: asset.duration, timelineStart };
-    state.audioClips.push(clip);
+    const clip = { id: crypto.randomUUID(), assetId, start: 0, end: asset.duration, timelineStart: 0 };
+    const index = targetIndex === null ? state.audioClips.length : Math.max(0, Math.min(state.audioClips.length, targetIndex));
+    state.audioClips.splice(index, 0, clip);
+    state.audioClips = ProjectModel.reflowClips(state.audioClips);
     selectAudioClip(clip.id);
     setStatus(`Added ${asset.name} to the music track`);
     return;
   }
   const clip = {
+    ...ProjectModel.DEFAULT_CLIP_SETTINGS,
     id: crypto.randomUUID(),
     assetId,
     start: 0,
-    end: asset.type === "image" ? 5 : asset.duration
+    end: asset.type === "image" ? 5 : asset.duration,
+    timelineStart: 0
   };
-  if (asset.type === "image") clip.scale = 100;
-  state.clips.push(clip);
+  const index = targetIndex === null ? state.clips.length : Math.max(0, Math.min(state.clips.length, targetIndex));
+  state.clips.splice(index, 0, clip);
+  state.clips = ProjectModel.reflowClips(state.clips);
   selectClip(clip.id);
   setStatus(`Added ${asset.name} to the video track`);
 }
@@ -452,6 +578,7 @@ function updateTrim() {
   }
   clip.start = start;
   clip.end = end;
+  if (!audioClip) state.clips = ProjectModel.reflowClips(state.clips);
   renderTimeline();
   renderInspector();
   $("clip-duration").textContent = formatTime(clipDuration(clip));
@@ -477,15 +604,15 @@ function splitSelected() {
   const clips = audioClip ? state.audioClips : state.clips;
   const index = clips.indexOf(clip);
   const second = {
+    ...clip,
     id: crypto.randomUUID(),
-    assetId: clip.assetId,
     start: splitAt,
-    end: clip.end,
-    ...(asset.type === "image" ? { scale: imageScale(clip) } : {})
+    end: clip.end
   };
   if (audioClip) second.timelineStart = clip.timelineStart + splitAt - clip.start;
   clip.end = splitAt;
   clips.splice(index + 1, 0, second);
+  if (!audioClip) state.clips = ProjectModel.reflowClips(state.clips);
   if (audioClip) selectAudioClip(second.id);
   else selectClip(second.id);
   setStatus("Clip split");
@@ -498,15 +625,9 @@ function moveSelected(direction) {
   const index = clips.findIndex((clip) => clip.id === selectedId);
   const next = index + direction;
   if (index < 0 || next < 0 || next >= clips.length) return;
-  [clips[index], clips[next]] = [clips[next], clips[index]];
-  if (audioClip) {
-    let timelineStart = 0;
-    for (const clip of clips) {
-      clip.timelineStart = timelineStart;
-      timelineStart += clipDuration(clip);
-    }
-  }
-  renderTimeline();
+  if (audioClip) state.audioClips = ProjectModel.reorderClips(clips, selectedId, next);
+  else state.clips = ProjectModel.reorderClips(clips, selectedId, next);
+  render();
   setStatus("Timeline order updated");
 }
 
@@ -517,6 +638,8 @@ function removeSelectedClip() {
   const index = clips.findIndex((clip) => clip.id === selectedId);
   if (index < 0) return;
   clips.splice(index, 1);
+  if (audioClip) state.audioClips = ProjectModel.reflowClips(state.audioClips);
+  else state.clips = ProjectModel.reflowClips(state.clips);
   if (audioClip && state.audioClips.length === 0) state.visualizer = "off";
   if (audioClip) {
     state.selectedAudioId = state.audioClips[Math.min(index, state.audioClips.length - 1)]?.id || null;
@@ -549,6 +672,7 @@ function removeSelectedClip() {
 function showEditor() {
   $("home-screen").hidden = true;
   $("editor-screen").hidden = false;
+  requestAnimationFrame(updateProjectAspectRatio);
 }
 
 function showHome() {
@@ -598,7 +722,7 @@ function renderRecentProjects() {
   }
 }
 
-function resetProject() {
+function resetProject(aspectRatio = state.aspectRatio) {
   clearPreview();
   state.assets = [];
   state.clips = [];
@@ -607,16 +731,19 @@ function resetProject() {
   state.selectedAudioId = null;
   state.visualizer = "off";
   state.projectName = "Untitled Project";
+  state.aspectRatio = aspectRatio;
   $("project-name").value = state.projectName;
   $("preview-placeholder").hidden = false;
   $("preview-placeholder").querySelector("strong").textContent = "Preview window";
   $("preview-placeholder").querySelector("span").textContent = "Select a clip to view it here";
   $("preview-label").textContent = "No clip selected";
   render();
+  updateProjectAspectRatio();
 }
 
 function validateAndLoadProject(project) {
-  if (project.format !== "vexforge-project" || ![1, 2, 3].includes(project.version) ||
+  project = ProjectModel.normalizeProject(project);
+  if (project.format !== "vexforge-project" || ![1, 2, 3, 4].includes(project.version) ||
       !Array.isArray(project.assets) || !Array.isArray(project.clips)) {
     throw new Error("This file is not a valid editor project.");
   }
@@ -681,14 +808,18 @@ function validateAndLoadProject(project) {
   state.clips = clips;
   state.audioClips = audioClips;
   state.visualizer = visualizer;
-  state.selectedId = null;
-  state.selectedAudioId = null;
+  state.aspectRatio = project.aspectRatio;
+  state.selectedId = project.selectedClipId;
+  state.selectedAudioId = project.selectedAudioId;
   $("project-name").value = state.projectName;
   $("preview-placeholder").hidden = false;
   $("preview-placeholder").querySelector("strong").textContent = "Preview window";
   $("preview-placeholder").querySelector("span").textContent = "Select a clip to view it here";
   $("preview-label").textContent = "No clip selected";
   render();
+  updateProjectAspectRatio();
+  if (state.selectedId) selectClip(state.selectedId);
+  else if (state.selectedAudioId) selectAudioClip(state.selectedAudioId);
 }
 
 async function openProject() {
@@ -743,21 +874,40 @@ async function checkForUpdates() {
 
 lane.addEventListener("dragover", (event) => {
   event.preventDefault();
-  event.dataTransfer.dropEffect = "copy";
+  event.dataTransfer.dropEffect = Array.from(event.dataTransfer.types).includes(visualClipMime) ? "move" : "copy";
 });
 lane.addEventListener("drop", (event) => {
   event.preventDefault();
+  const clipId = event.dataTransfer.getData(visualClipMime);
+  if (clipId) {
+    const targetIndex = timelineDropIndex(lane, event, ".timeline-clip", clipId);
+    state.clips = ProjectModel.reorderClips(state.clips, clipId, targetIndex);
+    render();
+    setStatus("Video timeline position updated");
+    return;
+  }
   const assetId = event.dataTransfer.getData("text/plain");
-  if (assetId) addToTimeline(assetId);
+  const asset = state.assets.find((item) => item.id === assetId);
+  if (asset?.type === "video" || asset?.type === "image") {
+    addToTimeline(asset.id, timelineDropIndex(lane, event, ".timeline-clip", null));
+  } else if (asset) setStatus("Only videos and still images can be placed on this track.", true);
 });
 audioLane.addEventListener("dragover", (event) => {
   event.preventDefault();
-  event.dataTransfer.dropEffect = "copy";
+  event.dataTransfer.dropEffect = Array.from(event.dataTransfer.types).includes(audioClipMime) ? "move" : "copy";
 });
 audioLane.addEventListener("drop", (event) => {
   event.preventDefault();
+  const clipId = event.dataTransfer.getData(audioClipMime);
+  if (clipId) {
+    const targetIndex = timelineDropIndex(audioLane, event, ".audio-clip", clipId);
+    state.audioClips = ProjectModel.reorderClips(state.audioClips, clipId, targetIndex);
+    render();
+    setStatus("Music timeline position updated");
+    return;
+  }
   const asset = state.assets.find((item) => item.id === event.dataTransfer.getData("text/plain"));
-  if (asset?.type === "audio") addToTimeline(asset.id);
+  if (asset?.type === "audio") addToTimeline(asset.id, timelineDropIndex(audioLane, event, ".audio-clip", null));
   else if (asset) setStatus("Only music and audio files can be placed on this track.", true);
 });
 
@@ -825,12 +975,15 @@ $("save-project").addEventListener("click", async () => {
     assertDesktopBridge();
     const project = {
       format: "vexforge-project",
-      version: 3,
+      version: ProjectModel.VERSION,
       name: state.projectName,
       assets: state.assets,
       clips: state.clips,
       audioClips: state.audioClips,
-      visualizer: state.visualizer
+      visualizer: state.visualizer,
+      aspectRatio: state.aspectRatio,
+      selectedClipId: state.selectedId,
+      selectedAudioId: state.selectedAudioId
     };
     const filePath = await bridge.saveProject(project);
     if (filePath) {
@@ -854,14 +1007,27 @@ $("export-video").addEventListener("click", async () => {
         type: asset.type,
         start: clip.start,
         end: clip.end,
-        ...(asset.type === "image" ? { scale: imageScale(clip) } : {})
+        timelineStart: clip.timelineStart,
+        x: clip.x,
+        y: clip.y,
+        scale: imageScale(clip),
+        rotation: clip.rotation,
+        opacity: clip.opacity,
+        blendMode: clip.blendMode,
+        backgroundEnabled: clip.backgroundEnabled,
+        backgroundColor: clip.backgroundColor,
+        shadowEnabled: clip.shadowEnabled,
+        shadowColor: clip.shadowColor,
+        shadowBlur: clip.shadowBlur,
+        shadowX: clip.shadowX,
+        shadowY: clip.shadowY
       } : null;
     }).filter(Boolean);
     const audioClips = state.audioClips.map((clip) => {
       const asset = assetFor(clip);
       return asset ? { path: asset.path, name: asset.name, start: clip.start, end: clip.end, timelineStart: clip.timelineStart } : null;
     }).filter(Boolean);
-    const filePath = await bridge.exportVideo(clips, audioClips, state.visualizer);
+    const filePath = await bridge.exportVideo(clips, audioClips, state.visualizer, state.aspectRatio);
     if (filePath) setStatus(`Export complete: ${filePath.split(/[\\/]/).pop()}`);
     else setStatus("Export cancelled");
   } catch (error) {
@@ -869,9 +1035,17 @@ $("export-video").addEventListener("click", async () => {
   }
 });
 $("create-project").addEventListener("click", () => {
-  resetProject();
+  resetProject($("home-aspect-ratio").value);
   showEditor();
+  requestAnimationFrame(updateProjectAspectRatio);
   setStatus("New project ready");
+});
+$("home-aspect-ratio").addEventListener("change", () => {
+  state.aspectRatio = $("home-aspect-ratio").value;
+});
+$("project-aspect-ratio").addEventListener("change", () => {
+  state.aspectRatio = $("project-aspect-ratio").value;
+  updateProjectAspectRatio();
 });
 $("home-open-project").addEventListener("click", openProject);
 $("recent-open").addEventListener("click", openProject);
@@ -888,6 +1062,7 @@ for (const id of ["tool-video", "tool-images", "tool-music"]) {
   });
 }
 $("back-home").addEventListener("click", showHome);
+window.addEventListener("resize", updateProjectAspectRatio);
 $("check-updates").addEventListener("click", checkForUpdates);
 $("install-update").addEventListener("click", async () => {
   try {
