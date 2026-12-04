@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; media-src 'self' file:; img-src 'self' file: data:; object-src 'none'; base-uri 'none'">
+    <title>Vexon Studios Editor</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <section id="home-screen" class="home-screen">
+        <aside class="home-sidebar">
+          <div class="home-brand"><img class="home-logo" src="../assets/vexon-logo.jpg" alt="Vexon Studios logo"><div><strong>VEXON STUDIOS</strong><small>VIDEO EDITOR</small></div></div>
+          <nav class="home-nav"><button class="home-nav-item active">⌂ <span>Home</span></button><button class="home-nav-item" id="home-open-project">▤ <span>Open project</span></button></nav>
+          <div class="home-sidebar-bottom"><button class="home-nav-item" id="license-button">ⓘ <span>Ownership & license</span></button><p>Vexon Studios Editor<br>Version 0.3.0</p></div>
+        </aside>
+        <main class="home-main">
+          <header class="home-topbar"><div><span class="eyebrow">YOUR CREATIVE WORKSPACE</span><h1>Make something worth watching.</h1></div><div class="update-actions"><button class="button primary" id="install-update" hidden>Restart to install</button><button class="button subtle" id="check-updates">Check for updates</button></div></header>
+          <section class="home-hero">
+            <div class="hero-copy"><span class="eyebrow">VEXON STUDIOS EDITOR</span><h2>Every great edit<br>starts somewhere.</h2><p>Bring your footage, stills, and music together in one focused workspace.</p><div class="hero-actions"><button class="button primary" id="create-project">＋ Create a project</button><button class="button subtle" id="home-import-media">Import media</button></div></div>
+            <div class="hero-art" aria-hidden="true"><div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div><div class="hero-play">▶</div><div class="hero-card card-one">VIDEO</div><div class="hero-card card-two">STILLS</div><div class="hero-card card-three">SOUND</div></div>
+          </section>
+          <div class="home-section-heading"><div><span class="eyebrow">GET STARTED</span><h2>Your toolkit</h2></div></div>
+          <section class="home-tools">
+            <button class="tool-card" id="tool-video"><span class="tool-icon">▶</span><strong>Video editing</strong><small>Trim, split, and sequence clips</small></button>
+            <button class="tool-card" id="tool-images"><span class="tool-icon">▧</span><strong>Images & stills</strong><small>Build scenes from your photos</small></button>
+            <button class="tool-card" id="tool-music"><span class="tool-icon">♫</span><strong>Music & audio</strong><small>Add a soundtrack to your cut</small></button>
+          </section>
+          <section class="home-recent">
+            <div class="home-section-heading"><div><span class="eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>Recent projects</h2></div><button class="text-button" id="recent-open">Open a project →</button></div>
+            <div id="recent-projects" class="recent-grid"><div class="recent-empty"><span>◷</span><strong>Your recent projects will appear here</strong><small>Save a project to see it in this list.</small></div></div>
+          </section>
+          <div id="home-update-status" class="home-update-status" aria-live="polite"></div>
+          <footer class="home-footer">© 2026 Vexon Studios. All rights reserved. <button class="text-button" id="home-license-link">Ownership notice</button></footer>
+        </main>
+      </section>
+
+      <section id="editor-screen" class="editor-screen" hidden>
+      <header class="topbar">
+        <div class="brand-lockup">
+          <img class="brand-image" src="../assets/vexon-logo.jpg" alt="Vexon Studios logo">
+          <div><strong>VEXON STUDIOS</strong><small>CREATIVE VIDEO EDITOR</small></div>
+        </div>
+        <button class="button subtle home-back" id="back-home">← Home</button>
+        <div class="project-name"><span class="live-dot"></span><input id="project-name" value="Untitled Project" aria-label="Project name"></div>
+        <div class="top-actions">
+          <button class="button subtle" id="open-project">Open project</button>
+          <button class="button subtle" id="save-project">Save project</button>
+          <button class="button primary" id="export-video"><span>↥</span> Export video</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="library panel">
+          <div class="panel-heading">
+            <div><span class="eyebrow">YOUR PROJECT</span><h2>Media library</h2></div>
+            <button class="icon-button" id="import-media" title="Import video">＋</button>
+          </div>
+          <div class="library-tabs"><button class="tab active">Media <span id="asset-count">0</span></button><button class="tab" disabled>Effects</button></div>
+          <div id="media-list" class="media-list">
+            <div class="empty-state"><div class="empty-icon">▧</div><strong>Your story starts here</strong><p>Import video clips to begin building your timeline.</p><button class="button primary small" id="empty-import">Import media</button></div>
+          </div>
+          <div class="library-footer"><span class="status-indicator"></span><span id="library-status">Ready to edit</span></div>
+        </aside>
+
+        <section class="center-column">
+          <div class="preview panel">
+            <div class="preview-heading">
+              <div><span class="eyebrow">MONITOR</span><h2>Preview</h2></div>
+              <div class="preview-meta"><span id="preview-resolution">1920 × 1080</span><span class="meta-separator"></span><span>30 FPS</span></div>
+            </div>
+            <div class="preview-stage" id="preview-stage">
+              <video id="preview-video" playsinline></video>
+              <img id="preview-image" alt="Selected still image preview">
+              <canvas id="music-visualizer" class="music-visualizer" width="960" height="180" aria-label="Music visualizer preview" hidden></canvas>
+              <audio id="preview-audio"></audio>
+              <div id="preview-placeholder" class="preview-placeholder"><div class="play-emblem">▶</div><strong>Preview window</strong><span>Select a clip to view it here</span></div>
+            </div>
+            <div class="transport">
+              <div class="transport-left"><span class="timecode" id="current-time">00:00:00.000</span><span class="time-divider">/</span><span class="timecode muted" id="clip-duration">00:00:00.000</span></div>
+              <div class="transport-controls"><button class="transport-button" id="seek-start" title="Go to start">|◀</button><button class="play-button" id="play-pause" title="Play">▶</button><button class="transport-button" id="seek-end" title="Go to end">▶|</button></div>
+              <div class="transport-right"><span id="preview-label">No clip selected</span></div>
+            </div>
+          </div>
+
+          <section class="timeline panel">
+            <div class="timeline-heading">
+              <div><span class="eyebrow">ASSEMBLY</span><h2>Timeline <span class="clip-total" id="timeline-count">0 clips</span></h2></div>
+              <div class="timeline-tools">
+                <button class="button subtle compact" id="move-left" title="Move selected clip left">←</button>
+                <button class="button subtle compact" id="move-right" title="Move selected clip right">→</button>
+                <button class="button subtle compact" id="split-clip" title="Split selected clip at playhead">✂ Split</button>
+                <button class="button subtle compact danger-text" id="remove-clip" title="Remove selected clip">Remove</button>
+              </div>
+            </div>
+            <div class="timeline-ruler"><span>00:00</span><span>00:15</span><span>00:30</span><span>00:45</span><span>01:00</span><span>01:15</span></div>
+            <div class="track-row video-row">
+              <div class="track-label"><span class="track-icon">▣</span><span>VIDEO</span></div>
+              <div class="track-lane" id="timeline-lane"><div class="track-empty">Double-click media or drag a clip here to add it</div></div>
+            </div>
+            <div class="track-row audio-row"><div class="track-label"><span class="track-icon">♫</span><span>MUSIC</span></div><div class="track-lane audio-lane" id="audio-timeline-lane"><div class="track-empty">Add music here or double-click an audio file</div></div></div>
+            <div class="timeline-footer"><span><span class="keycap">SPACE</span> Play / pause</span><span id="timeline-duration">Sequence length 00:00</span></div>
+          </section>
+        </section>
+
+        <aside class="inspector panel">
+          <div class="panel-heading"><div><span class="eyebrow">CLIP CONTROLS</span><h2>Inspector</h2></div></div>
+          <div id="inspector-content" class="inspector-content">
+            <div class="inspector-empty"><div class="inspector-glyph">◈</div><strong>Nothing selected</strong><p>Select a timeline clip to adjust its in and out points.</p></div>
+          </div>
+          <div class="inspector-note"><span class="note-icon">i</span><p>Edits are non-destructive. Your source media stays untouched.</p></div>
+        </aside>
+      </main>
+      <footer class="app-footer"><span><span class="status-indicator"></span><span id="app-status">Ready</span></span><span>VEXON STUDIOS <b>0.3.0</b></span></footer>
+      </section>
+    </div>
+    <dialog id="license-dialog" class="license-dialog"><form method="dialog"><button class="dialog-close" aria-label="Close">×</button><span class="eyebrow">OWNERSHIP & SOFTWARE NOTICE</span><h2>Vexon Studios Editor</h2><p>Copyright © 2026 Vexon Studios. All rights reserved.</p><p>The Vexon Studios Editor and its original application code, artwork, and branding are proprietary to Vexon Studios. The software is provided for personal and business creative use; redistribution, resale, sublicensing, or modification of the application or its branding requires written permission.</p><p>This edition does not use account activation. Third-party components remain subject to their own licenses. FFmpeg is not bundled and must be obtained separately.</p><p class="legal-review">Product ownership notice only; have the final terms reviewed before commercial distribution.</p><button class="button primary" value="close">Close</button></form></dialog>
+    <script src="./app.js"></script>
+  </body>
+</html>

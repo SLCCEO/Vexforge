@@ -1,0 +1,14 @@
+VEXON STUDIOS EDITOR SOFTWARE NOTICE
+Version 0.2.0
+
+Copyright (c) 2026 Vexon Studios. All rights reserved.
+
+Vexon Studios Editor, including its original application code, artwork, and branding, is proprietary software owned by Vexon Studios. The software is licensed, not sold. You may use it for personal and business creative work. You may not redistribute, resell, sublicense, or modify the application or its branding without written permission from Vexon Studios.
+
+No account activation is required by this release.
+
+Third-party components remain subject to their own license terms. This notice does not replace any third-party license obligations. FFmpeg is not bundled with the application and must be obtained separately.
+
+This is a product ownership notice and draft license text, not legal advice. The owner should obtain legal review before commercial distribution.
+
+By installing the application, you acknowledge this notice.

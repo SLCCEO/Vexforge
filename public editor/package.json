@@ -1,0 +1,65 @@
+{
+  "name": "vexforge-video-editor",
+  "version": "0.3.0",
+  "description": "VexForge video editor, developed by VexonStudio",
+  "main": "main.cjs",
+  "author": "VexonStudio",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --check main.cjs && node --check preload.cjs && node --check export-args.cjs && node --check src/app.js && node --test",
+    "package": "electron-builder --win nsis",
+    "release": "node ../release-both.cjs"
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  },
+  "overrides": {
+    "@electron/universal": "^3.0.6",
+    "app-builder-lib": {
+      "minimatch": "^11.0.10"
+    },
+    "tar": "^8.1.0"
+  },
+  "build": {
+    "appId": "studio.vexon.vexforge",
+    "productName": "VexForge",
+    "copyright": "Copyright © 2026 Vexon Studios. All rights reserved.",
+    "publish": {
+      "provider": "github",
+      "owner": "SLCCEO",
+      "repo": "Vexforge",
+      "channel": "vexforge",
+      "releaseType": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "export-args.cjs",
+      "src/**/*",
+      "assets/**/*",
+      "node_modules/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/app.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "assets/app.ico",
+      "uninstallerIcon": "assets/app.ico",
+      "installerHeader": "assets/installerHeader.bmp",
+      "installerSidebar": "assets/installerSidebar.bmp",
+      "license": "LICENSE.txt"
+    }
+  },
+  "allowScripts": {
+    "electron@45.6.0": true
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}
